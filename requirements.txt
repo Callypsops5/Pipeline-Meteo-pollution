@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+sqlalchemy
+pandas
+requests
+psycopg2-binary
+streamlit
+plotly
+statsmodels
+fastapi-utils
+typing_inspect
+xlsxwriter
+scikit-learn
