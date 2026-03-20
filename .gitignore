@@ -8,3 +8,8 @@ __pycache__/
 
 # Configs locales
 *.env
+
+# Données ETL
+etl/bronze/
+etl/silver/
+etl/gold/
