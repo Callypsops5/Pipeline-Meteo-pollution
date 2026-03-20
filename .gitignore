@@ -1,15 +1,23 @@
-# Environnements virtuels
+# Python
 venv/
-.env/
-
-# Fichiers Python générés
 __pycache__/
 *.pyc
 
-# Configs locales
-*.env
-
-# Données ETL
+# Data (ETL)
 etl/bronze/
 etl/silver/
 etl/gold/
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Docker
+*.env

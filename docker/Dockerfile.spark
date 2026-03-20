@@ -1,0 +1,14 @@
+FROM apache/spark-py:3.5.1
+
+USER root
+
+WORKDIR /app
+
+COPY etl/spark/etl_spark.py /app/etl_spark.py
+COPY etl/bronze /app/bronze
+
+RUN pip install --no-cache-dir pyspark pandas pyarrow
+
+USER spark
+
+CMD ["spark-submit", "/app/etl_spark.py"]
