@@ -17,7 +17,7 @@ services:
     depends_on:
       - db
     ports:
-      - "8000:8000"
+      - "8001:8000"
 
   etl:
     build:
@@ -37,7 +37,7 @@ services:
     depends_on:
       - api
     ports:
-      - "8501:8501"
+      - "8502:8501"
 
 volumes:
   pgdata:
