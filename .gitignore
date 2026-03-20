@@ -1,0 +1,10 @@
+# Environnements virtuels
+venv/
+.env/
+
+# Fichiers Python générés
+__pycache__/
+*.pyc
+
+# Configs locales
+*.env
