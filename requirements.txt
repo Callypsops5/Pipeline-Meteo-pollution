@@ -1,13 +1,23 @@
+# API & Web
 fastapi
 uvicorn
-sqlalchemy
-pandas
-requests
-psycopg2-binary
-streamlit
-plotly
-statsmodels
 fastapi-utils
-typing_inspect
-xlsxwriter
+sqlalchemy
+psycopg2-binary
+
+# Data processing
+pandas
+numpy
+requests
 scikit-learn
+statsmodels
+plotly
+xlsxwriter
+typing_inspect
+
+# Dashboard
+streamlit
+
+# 🔥 ETL / Big Data
+pyspark
+prefect
