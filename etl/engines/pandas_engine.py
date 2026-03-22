@@ -33,11 +33,21 @@ def load_pandas():
     print("🔹 Lecture Silver…")
     df = pd.read_parquet("etl/silver/cleaned.parquet")
 
-    print("📊 Calcul KPI…")
-    df_kpi = df.groupby("time")[["pm2_5", "pm10"]].mean().reset_index()
+    if df.empty:
+        print("❌ Silver est vide, impossible de générer Gold.")
+        return pd.DataFrame()
+
+    print("📊 Calcul KPI journaliers…")
+    df["date"] = df["time"].dt.date
+
+    df_kpi = (
+        df.groupby("date")[["pm2_5", "pm10"]]
+        .mean()
+        .reset_index()
+    )
 
     print("💾 Sauvegarde Gold…")
     df_kpi.to_parquet("etl/gold/kpi.parquet", index=False)
 
-    print("✅ Load Pandas terminé")
+    print("✅ Load Pandas terminé :", len(df_kpi), "lignes")
     return df_kpi

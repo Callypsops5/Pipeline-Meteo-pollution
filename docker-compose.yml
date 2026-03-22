@@ -16,8 +16,11 @@ services:
       dockerfile: docker/Dockerfile.api
     depends_on:
       - db
+    environment:
+      DATABASE_URL: postgresql://postgres:applicato@db:5432/meteo
     ports:
       - "8001:8000"
+
 
   etl:
     build:

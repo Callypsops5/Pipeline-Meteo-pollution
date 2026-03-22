@@ -1,40 +1,55 @@
 import pandas as pd
-
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import col, to_timestamp
-
 
 # ---------- CLEAN PANDAS ----------
 
 def clean_meteo(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
-    df["time"] = pd.to_datetime(df["time"])
+    df["time"] = pd.to_datetime(df["time"], utc=True)
+    df["time"] = df["time"].dt.tz_localize(None)
     return df
 
 
 def clean_pollution(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
 
+    # Harmoniser le nom de colonne
     if "datetime" in df.columns:
         df = df.rename(columns={"datetime": "time"})
 
-    df["time"] = pd.to_datetime(df["time"])
+    # Convertir depuis UNIX millisecondes
+    df["time"] = pd.to_datetime(df["time"], unit="ms", utc=True)
+    df["time"] = df["time"].dt.tz_localize(None)
 
     return df
 
 
 def merge_datasets(df_meteo: pd.DataFrame, df_pollution: pd.DataFrame) -> pd.DataFrame:
+    df_meteo = df_meteo.copy()
+    df_pollution = df_pollution.copy()
+
+    # Arrondir à l'heure
     df_meteo["time"] = df_meteo["time"].dt.floor("h")
     df_pollution["time"] = df_pollution["time"].dt.floor("h")
 
-    merged = pd.merge(df_meteo, df_pollution, on="time", how="inner")
+    # Fusion tolérante
+    merged = pd.merge_asof(
+        df_meteo.sort_values("time"),
+        df_pollution.sort_values("time"),
+        on="time",
+        direction="nearest",
+        tolerance=pd.Timedelta("1h")
+    )
 
-    merged = merged.rename(columns={
-        "pm10_y": "pm10",
-        "pm2_5_y": "pm2_5"
-    })
+    # Renommer proprement
+    if "pm10_y" in merged.columns:
+        merged = merged.rename(columns={"pm10_y": "pm10"})
+    if "pm2_5_y" in merged.columns:
+        merged = merged.rename(columns={"pm2_5_y": "pm2_5"})
 
-    drop_cols = [col for col in ["pm10_x", "pm2_5_x"] if col in merged.columns]
+    # Supprimer les colonnes dupliquées
+    drop_cols = [c for c in merged.columns if c.endswith("_x")]
     merged = merged.drop(columns=drop_cols)
 
     return merged
@@ -86,9 +101,6 @@ def transform(engine: str = "pandas"):
         df_pollution = df_pollution.withColumn("time", to_timestamp(col("time")))
 
         print("🔗 Fusion des données (Spark)...")
-        df_meteo = df_meteo.withColumn("time", col("time").cast("timestamp"))
-        df_pollution = df_pollution.withColumn("time", col("time").cast("timestamp"))
-
         df = df_meteo.join(df_pollution, on="time", how="inner")
 
         print("💾 Sauvegarde Silver (Spark)...")

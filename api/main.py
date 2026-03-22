@@ -1,16 +1,14 @@
-from fastapi import FastAPI, Depends, Query
+from fastapi import FastAPI, Depends, Query, HTTPException
 from sqlalchemy.orm import Session
 from .database import Base, engine, get_db
 from .models import MeteoPollution
-
-from fastapi_utils.tasks import repeat_every
 
 from sklearn.linear_model import LinearRegression
 from sklearn.impute import SimpleImputer
 
 import numpy as np
 import pandas as pd
-import subprocess
+from pathlib import Path
 
 app = FastAPI()
 
@@ -31,7 +29,7 @@ def get_data(db: Session = Depends(get_db)):
     return db.query(MeteoPollution).order_by(MeteoPollution.time).all()
 
 # -------------------------
-# KPI PM2.5
+# KPI PM2.5 (depuis PostgreSQL)
 # -------------------------
 @app.get("/kpi")
 def get_kpi(db: Session = Depends(get_db)):
@@ -96,29 +94,6 @@ def get_range(
         .order_by(MeteoPollution.time)
         .all()
     )
-
-# -------------------------
-# Pipeline ETL manuel
-# -------------------------
-@app.post("/run_pipeline")
-def run_pipeline():
-    try:
-        subprocess.run(["python", "-m", "etl.pipeline"], check=True)
-        return {"status": "pipeline executed"}
-    except Exception as e:
-        return {"error": str(e)}
-
-# -------------------------
-# Pipeline auto
-# -------------------------
-@app.on_event("startup")
-@repeat_every(seconds=3600)
-def scheduled_pipeline():
-    try:
-        subprocess.run(["python", "-m", "etl.pipeline"], check=True)
-        print("Pipeline auto exécuté")
-    except Exception as e:
-        print("Erreur pipeline auto :", e)
 
 # -------------------------
 # PRÉDICTION PM2.5 (1h)
@@ -249,3 +224,95 @@ def map_points(db: Session = Depends(get_db)):
         "lat": r.latitude,
         "lon": r.longitude
     } for r in rows]
+
+# -------------------------
+# KPI Gold (Parquet)
+# -------------------------
+from pathlib import Path
+import numpy as np
+from fastapi import HTTPException
+
+GOLD_KPI_PATH = Path("etl") / "gold" / "kpi.parquet"
+
+
+def _read_gold_kpi() -> pd.DataFrame:
+    if not GOLD_KPI_PATH.exists():
+        raise HTTPException(
+            status_code=404,
+            detail=f"Fichier Gold KPI introuvable : {GOLD_KPI_PATH}",
+        )
+
+    df = pd.read_parquet(GOLD_KPI_PATH)
+
+    if df.empty:
+        raise HTTPException(
+            status_code=404,
+            detail="Le fichier Gold KPI est vide. Lance d'abord l'ETL (python main.py).",
+        )
+
+    # 🔥 Conversion AGRESSIVE pour éliminer tous les NaN
+    df = df.astype(object)              # <-- clé : empêcher Pandas de remettre des NaN
+    df = df.replace({np.nan: None})     # <-- conversion JSON-safe
+
+    return df
+
+
+@app.get("/gold/kpi")
+def gold_kpi():
+    df = _read_gold_kpi()
+    return df.to_dict(orient="records")
+
+
+@app.get("/gold/kpi/day")
+def gold_kpi_by_day():
+    df = _read_gold_kpi()
+
+    if "date" not in df.columns:
+        raise HTTPException(
+            status_code=500,
+            detail="La colonne 'date' est absente du fichier Gold KPI.",
+        )
+
+    df = df.set_index("date")
+    return df.to_dict(orient="index")
+
+@app.get("/gold/kpi/latest")
+def gold_kpi_latest():
+    df = _read_gold_kpi()
+
+    if "date" not in df.columns:
+        raise HTTPException(
+            status_code=500,
+            detail="La colonne 'date' est absente du fichier Gold KPI.",
+        )
+
+    # On trie par date et on prend la dernière
+    df_sorted = df.sort_values("date")
+    last = df_sorted.iloc[-1]
+
+    return {
+        "date": last["date"],
+        "pm2_5": last["pm2_5"],
+        "pm10": last["pm10"],
+    }
+
+@app.get("/gold/kpi/summary")
+def gold_kpi_summary():
+    df = _read_gold_kpi()
+
+    # On convertit en numérique pour ignorer les None
+    pm25 = pd.to_numeric(df["pm2_5"], errors="coerce")
+    pm10 = pd.to_numeric(df["pm10"], errors="coerce")
+
+    return {
+        "pm2_5": {
+            "min": float(pm25.min()) if pm25.notna().any() else None,
+            "max": float(pm25.max()) if pm25.notna().any() else None,
+            "avg": float(pm25.mean()) if pm25.notna().any() else None,
+        },
+        "pm10": {
+            "min": float(pm10.min()) if pm10.notna().any() else None,
+            "max": float(pm10.max()) if pm10.notna().any() else None,
+            "avg": float(pm10.mean()) if pm10.notna().any() else None,
+        },
+    }

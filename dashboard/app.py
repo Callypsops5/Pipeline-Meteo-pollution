@@ -92,6 +92,47 @@ except Exception as e:
     st.error(f"Erreur lors de la connexion à l'API : {e}")
 
 
+# -------------------------
+# 🟡 Dernier KPI Gold
+# -------------------------
+st.subheader("🟡 Dernier KPI Gold (Agrégation journalière)")
+
+try:
+    latest_kpi = requests.get(f"{API_URL}/gold/kpi/latest").json()
+    st.json(latest_kpi)
+except Exception as e:
+    st.error(f"Erreur lors de la récupération du dernier KPI Gold : {e}")
+
+# -------------------------
+# 📘 Résumé global Gold
+# -------------------------
+st.subheader("📘 Résumé global Gold (min / max / moyenne)")
+
+try:
+    summary = requests.get(f"{API_URL}/gold/kpi/summary").json()
+    st.json(summary)
+except Exception as e:
+    st.error(f"Erreur lors de la récupération du résumé Gold : {e}")
+
+# -------------------------
+# 📈 Série journalière Gold
+# -------------------------
+st.subheader("📈 Évolution journalière PM2.5 / PM10 (Gold)")
+
+try:
+    gold_data = requests.get(f"{API_URL}/gold/kpi").json()
+    df_gold = pd.DataFrame(gold_data)
+
+    if not df_gold.empty:
+        df_gold["date"] = pd.to_datetime(df_gold["date"])
+        df_gold = df_gold.sort_values("date").set_index("date")
+
+        st.line_chart(df_gold[["pm2_5", "pm10"]])
+    else:
+        st.warning("Aucune donnée Gold disponible.")
+except Exception as e:
+    st.error(f"Erreur lors de l'affichage des KPI Gold : {e}")
+
 
 # -------------------------
 # 🤖 Prédiction PM2.5
